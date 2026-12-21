@@ -1,4 +1,22 @@
-from Calculation_and_retrievale import *
+import logging
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import seaborn as sns
+import statsmodels.api as sm
+from statsmodels.stats.diagnostic import het_breuschpagan
+from statsmodels.stats.outliers_influence import variance_inflation_factor
+
+from Calculation_and_retrievale import (
+    compare_models_for_firm_value,
+    evaluate_model_performance,
+    filter_companies_with_data_for_2023,
+    plot_predicted_vs_real,
+    ratio_calculation,
+    retrieve_data,
+    stepwise_selection,
+)
 
 logging.basicConfig(filename='journal.log', level=logging.INFO,
                     format='%(asctime)s:%(levelname)s:%(message)s')
@@ -44,13 +62,7 @@ def main_analysis_pipeline():
 
 
 def clean_outliers(df):
-    df = df.copy()
-    ratios_to_clean = [
-        'roa', 'roe', 'current_ratio', 'debt_ratio', 'operating_margin',
-        'firm_value', 'EBITDA', 'Mcap', 'E/D+E', 'EV/EBITDA', "EV/EBITDA(1+tr)",
-        "SD_StockPrice", "EV/EBIT"
-    ]
-    return df
+    return df.copy()
 
 
 def prepare_variables(df, visualize_relationships=False):
@@ -74,11 +86,10 @@ def prepare_variables(df, visualize_relationships=False):
     # Constants for transformation
     small_constant = 1e-4
 
-    # Apply square root transformation after adding a small constant
-    df['current_ratio'] = np.sqrt(df['current_ratio'] + small_constant)
-    df['debt_ratio'] = np.sqrt(df['debt_ratio'] + small_constant)
-    df['E/D+E'] = np.sqrt(df['E/D+E'] + small_constant)
-    df['EV/EBITDA(1+tr)'] = np.sqrt(df['EV/EBITDA(1+tr)'] + small_constant)
+    # Negative adjusted values are missing and use the same zero imputation as before.
+    for column in ('current_ratio', 'debt_ratio', 'E/D+E', 'EV/EBITDA(1+tr)'):
+        adjusted = df[column] + small_constant
+        df[column] = np.sqrt(adjusted.where(adjusted >= 0))
 
     # Proceed with data preparation
     for column in ['EBITDA', 'EV/EBIT']:

@@ -1,0 +1,11 @@
+numpy
+pandas>=2.2,<2.3
+matplotlib
+seaborn
+scipy
+scikit-learn
+statsmodels
+tqdm
+mplcursors
+openpyxl>=3.1
+wrds>=3.5,<4
