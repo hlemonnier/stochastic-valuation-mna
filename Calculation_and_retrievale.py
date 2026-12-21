@@ -1,29 +1,28 @@
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
-import seaborn as sns
-from scipy.stats import zscore, jarque_bera
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.impute import SimpleImputer
-from sklearn.model_selection import train_test_split
-from sklearn.linear_model import LinearRegression, Ridge
-from sklearn.metrics import r2_score, mean_squared_error
-import statsmodels.api as sm
-from sklearn.preprocessing import StandardScaler
-from statsmodels.stats.diagnostic import het_breuschpagan
-from statsmodels.stats.outliers_influence import variance_inflation_factor
-from statsmodels.stats.stattools import durbin_watson
-from statsmodels.tsa.seasonal import seasonal_decompose
-from sklearn.model_selection import GridSearchCV
-from sklearn.ensemble import RandomForestRegressor
-from sklearn.model_selection import cross_val_score
 import logging
 import os
-from tqdm import tqdm
-import wrds
+
+import matplotlib.pyplot as plt
 import mplcursors
-from sklearn.model_selection import RandomizedSearchCV
-from scipy.stats import randint
+import numpy as np
+import pandas as pd
+import seaborn as sns
+import statsmodels.api as sm
+from scipy.stats import jarque_bera
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LinearRegression, Ridge
+from sklearn.metrics import mean_squared_error, r2_score
+from sklearn.model_selection import (
+    GridSearchCV,
+    train_test_split,
+)
+from sklearn.preprocessing import StandardScaler
+from statsmodels.stats.diagnostic import het_breuschpagan
+from statsmodels.stats.stattools import durbin_watson
+from statsmodels.tsa.seasonal import seasonal_decompose
+from tqdm import tqdm
+
+logger = logging.getLogger(__name__)
 
 
 def retrieve_data(use_cached=True):
@@ -32,14 +31,15 @@ def retrieve_data(use_cached=True):
         use_cache = input(
             f"Le fichier {file_name} existe déjà. Voulez-vous utiliser les données en cache ? (y/n): ").lower()
         if use_cache == 'y':
-            logging.info("Chargement des données à partir du fichier Excel local.")
+            logger.info("Chargement des données à partir du fichier Excel local.")
             return pd.read_excel(file_name)
+    import wrds
+
     db = wrds.Connection()
     # Retrieve S&P 500 index membership from CRSP
     # You would replace 'your_username' and 'your_password' with your actual WRDS credentials
-    for i in tqdm(range(2), desc="Récupération des données"):
-        logging.info("Starting the main process...")
-        pass
+    for _ in tqdm(range(2), desc="Récupération des données"):
+        logger.info("Starting the main process...")
         mse = db.raw_sql("""
                             select comnam, ncusip, namedt, nameendt, 
                             permno, shrcd, exchcd, hsiccd, ticker
@@ -49,20 +49,19 @@ def retrieve_data(use_cached=True):
         ticker_list = mse['ticker'].dropna().unique().tolist()
         # Eliminate duplicates by converting the list into a set, then back into a list
         ticker_list = list(set(ticker_list))
-        # Convert the list of tickers into a string for the SQL query
-        tickers_str = "', '".join(ticker_list)
+        logger.info("Retrieved %d unique tickers", len(ticker_list))
         # Execute your request to obtain the companies' gvkeys
         compustat_data = db.raw_sql("""
                             SELECT gvkey, conm
                             FROM comp.company
                             """)
-        logging.info("Starting the gvkey retrieving...")
+        logger.info("Starting the gvkey retrieving...")
         # Create a list of unique gvkeys
         gvkey_list = compustat_data['gvkey'].unique().tolist()
         gvkeys_str = "', '".join(gvkey_list)
-        logging.info(f"Processing gvkey: {gvkeys_str}")
-        logging.info("All gvkeys are recovered")
-        logging.info(f"Starting the data retrieving...")
+        logger.info(f"Processing gvkey: {gvkeys_str}")
+        logger.info("All gvkeys are recovered")
+        logger.info("Starting the data retrieving...")
         retrieve_data_sql = db.raw_sql(f"""
             SELECT a.gvkey, a.iid, a.tic, a.datadate, a.conm, a.exchg, b.sic, b.gsector, b.gsubind, c.prccm AS stock_price, a.ni,a.txt, a.csho as shares_outstanding, a.dltt AS long_term_debt, a.at AS total_investments, a.lt AS total_liabilities, a.oiadp AS operating_income, a.dp AS depreciation_amortization, a.act AS current_assets, a.lct AS current_liabilities, a.dltt AS total_debt, a.sale AS total_revenues
             FROM comp.funda AS a
@@ -79,16 +78,11 @@ def retrieve_data(use_cached=True):
             AND a.consol='C' 
             ORDER BY a.gvkey, a.datadate
             """)
-        logging.info(f"Processing data : {retrieve_data_sql}")
-        logging.info("All datas are recovered")
-        # Run the query to obtain the data
-        dfs = [retrieve_data_sql]
-        df_copy = dfs[0]
-        for df in dfs[1:]:
-            df_copy = pd.merge(df_copy, df, on=['gvkey','iid' 'datadate', 'conm', 'sic'], how='outer')
-        # Export the final DataFrame as an Excel file
+        logger.info(f"Processing data : {retrieve_data_sql}")
+        logger.info("All datas are recovered")
+        df_copy = retrieve_data_sql
     df_copy.to_excel('financial_data.xlsx', index=False)
-    logging.info("Excel file created")
+    logger.info("Excel file created")
     return pd.read_excel(file_name)
 
 
@@ -224,7 +218,7 @@ def EDA(df):
     plt.show()
 
 
-def stepwise_selection(X, y, initial_list=[], threshold_in=0.04, threshold_out=0.1, verbose=True):
+def stepwise_selection(X, y, initial_list=(), threshold_in=0.04, threshold_out=0.1, verbose=True):
     """ Perform a forward-backward feature selection
     based on p-value from statsmodels.api.OLS
     Arguments:
@@ -252,7 +246,7 @@ def stepwise_selection(X, y, initial_list=[], threshold_in=0.04, threshold_out=0
             included.append(best_feature)
             changed = True
             if verbose:
-                print('Add  {:30} with p-value {:.6}'.format(best_feature, best_pval))
+                print(f'Add  {best_feature:30} with p-value {best_pval:.6}')
 
         # backward step
         model = sm.OLS(y, sm.add_constant(pd.DataFrame(X[included]))).fit()
@@ -264,7 +258,7 @@ def stepwise_selection(X, y, initial_list=[], threshold_in=0.04, threshold_out=0
             worst_feature = pvalues.idxmax()
             included.remove(worst_feature)
             if verbose:
-                print('Drop {:30} with p-value {:.6}'.format(worst_feature, worst_pval))
+                print(f'Drop {worst_feature:30} with p-value {worst_pval:.6}')
         if not changed:
             break
     return included
@@ -305,11 +299,7 @@ def plot_predicted_vs_real(df_copy, y_real, y_pred):
 
 
 def evaluate_model_performance(model, X, y):
-    import statsmodels.api as sm
-    import matplotlib.pyplot as plt
-    from scipy.stats import zscore, linregress
-    import seaborn as sns
-    from statsmodels.stats.diagnostic import het_breuschpagan, het_white
+    from statsmodels.stats.diagnostic import het_white
 
     if not 'const' in X.columns:
         X = sm.add_constant(X)
@@ -441,5 +431,5 @@ def compare_models_for_firm_value(df, features_columns, target_column='firm_valu
     plt.ylabel('Predicted Values')
     plt.title('Predicted values vs. actual values for the Aleator Forest')
     # Tracer la ligne y=x pour la référence
-    plt.plot([y_test.min(), y_test.max()], [y_test.min(), y_test.max()], 'k--', lw=2, color='red')
+    plt.plot([y_test.min(), y_test.max()], [y_test.min(), y_test.max()], linestyle='--', lw=2, color='red')
     plt.show()
