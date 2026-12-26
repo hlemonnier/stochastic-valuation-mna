@@ -1,44 +1,42 @@
-# Financial Data Analysis Tool
+# Firm value and financial ratios
 
-## Project Overview
+[![Checks](https://github.com/hlemonnier/stochastic-valuation-mna/actions/workflows/tests.yml/badge.svg?branch=test)](https://github.com/hlemonnier/stochastic-valuation-mna/actions/workflows/tests.yml)
 
-This project is designed to analyze and optimize stock and cryptocurrency portfolios by leveraging various financial data analysis techniques. Built using Python, the tool integrates machine learning models like **Random Forest**, traditional statistical methods such as **Linear Regression**, and powerful tools like **Cross Validation** and **GridSearchCV** to ensure robust analysis and performance.
+Which accounting ratios move with firm value? This exploratory Python project uses a panel of company accounts, keeps firms with observations in 2023 and compares regression estimates with a random forest.
 
-The primary goal of the project is to offer insights into the relationships between different financial metrics, assess risks, and optimize portfolio allocations. While the project is currently housed on the **test branch**, it is actively being refined, with plans to move it to the main branch after addressing some final improvements.
+**Start with the workbook.** You can calculate the ratios and inspect the sample without a WRDS account or a model fit. For discounted cash-flow simulations, see the separate [stochastic valuation lab](https://github.com/hlemonnier/Thesis_stochastic-valuation-lab).
 
-## Features
+## Prepare the data offline
 
-- **Data Retrieval**: 
-  - The tool retrieves historical financial data for companies, including key financial indicators like revenue, stock price, debt ratios, and other fundamental financial metrics.
-  - Data is fetched using **WRDS (Wharton Research Data Services)** and stored in a local Excel file for further analysis.
-
-- **Data Preprocessing**: 
-  - The project handles missing data with **SimpleImputer**, standardizes financial data using **StandardScaler**, and filters out irrelevant or incomplete data to ensure only reliable, clean data is used for modeling.
-
-- **Random Forest Regressor**: 
-  - A **Random Forest** model is used for predictive analysis to estimate key financial metrics and help in portfolio optimization. The model's performance is fine-tuned using **GridSearchCV** for optimal hyperparameter selection.
-
-- **Linear Regression**: 
-  - For comparison and more straightforward financial analysis, **Linear Regression** is implemented to explore linear relationships between financial variables.
-
-- **Cross Validation**: 
-  - **Cross Validation** techniques are used to evaluate model accuracy and reliability, ensuring that the models are not overfitted and can generalize well to unseen data.
-
-- **Risk Assessment**: 
-  - The project includes tools for assessing risk, such as the **Breusch-Pagan Test** for heteroscedasticity and **Durbin-Watson statistic** for autocorrelation in residuals.
-
-- **Visualizations**: 
-  - The tool produces a variety of **visualizations** using **matplotlib** and **seaborn**, including correlation heatmaps, boxplots, and scatter plots to help users better understand the data and model results.
-
-- **Portfolio Optimization**: 
-  - The tool aims to help users optimize their portfolios by providing predictive insights into key financial ratios and firm values, offering a clearer view of potential portfolio strategies.
-
-## Installation
-
-To use this tool, you'll need to set up your environment with the necessary dependencies. Follow these steps:
-
-### 1. Clone the Repository
+Use Python 3.12. A sparse clone skips the historical Windows environment. Create your own environment on macOS or Linux.
 
 ```bash
-git clone https://github.com/your-username/your-project-name.git
-cd your-project-name
+git clone --filter=blob:none --sparse https://github.com/hlemonnier/stochastic-valuation-mna.git
+cd stochastic-valuation-mna
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python main.py --prepare-only
+```
+
+Open `outputs/prepared.xlsx`. The bundled snapshot produces **25,918 company observations**, including earlier years for eligible firms. Each run replaces that output and leaves `financial_data.xlsx` intact.
+
+## Read the analysis
+
+1. [Build ratios](Calculation_and_retrievale.py) from the financial statements. The firm-value proxy is book equity plus long-term debt. The filters require valid ratios, nonzero equity and membership in the 2023 sample.
+2. [Fit the models](main.py) with `python main.py`. Answer **y** at the French prompt to use the local workbook. Close the plot windows to continue. The random forest search fits 36 parameter combinations across five folds and can take time.
+3. Inspect the regression summary, residuals, correlation diagnostics and model errors. A Breusch–Pagan test informs the choice of standard errors.
+
+Selecting **n** or running the full analysis without a cache requests a WRDS connection and refreshes the source workbook. Only use this option with your own data access and a separate working copy.
+
+## Interpretation
+
+Several ratios use the same period’s firm value in their numerator. The sample also selects firms using 2023 coverage. A good fit describes this panel and cannot establish how well a future acquisition price can be forecast. This project does not optimize portfolios.
+
+## Contributing
+
+Run the offline checks before submitting changes. For changes to accounting definitions, include a small example with the expected ratios and specify how missing or negative inputs are handled.
+
+```bash
+python -W error -m unittest -v test_preparation test_offline
+```
