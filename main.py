@@ -1,4 +1,6 @@
+import argparse
 import logging
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -18,16 +20,27 @@ from Calculation_and_retrievale import (
     stepwise_selection,
 )
 
-logging.basicConfig(filename='journal.log', level=logging.INFO,
-                    format='%(asctime)s:%(levelname)s:%(message)s')
 
+def main_analysis_pipeline(*, prepare_only=False):
+    workbook = Path("financial_data.xlsx")
+    if prepare_only and not workbook.is_file():
+        raise SystemExit(f"Offline preparation requires {workbook} in the current directory.")
 
-def main_analysis_pipeline():
-    final_df = retrieve_data()
+    output_dir = Path("outputs")
+    output_dir.mkdir(exist_ok=True)
+    logging.basicConfig(filename=output_dir / "journal.log", level=logging.INFO,
+                        format="%(asctime)s:%(levelname)s:%(message)s")
+
+    final_df = pd.read_excel(workbook) if prepare_only else retrieve_data()
     df_with_ratio = ratio_calculation(final_df)
     df_filtered = filter_companies_with_data_for_2023(df_with_ratio)
     df_no_outliers = df_filtered.copy()
-    df_no_outliers.to_excel('financial_data.xlsx', index=False)
+    # Keep untransformed ratios separate from both the raw cache and the model inputs.
+    prepared = output_dir / "prepared.xlsx"
+    df_no_outliers.to_excel(prepared, index=False)
+    print(f"Prepared {len(df_no_outliers)} rows in {prepared}")
+    if prepare_only:
+        return
 
     X, y = prepare_variables(df_no_outliers)
     X_reduced, vif = reduce_multicollinearity(X)
@@ -190,5 +203,10 @@ def plot_residuals_vs_fitted(y_pred, y):
     plt.axhline(0, color='red', linestyle='dashed')
     plt.show()
 
-if __name__ == '__main__':
-    main_analysis_pipeline()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Explore firm values and accounting ratios.")
+    parser.add_argument(
+        "--prepare-only", action="store_true",
+        help="Read financial_data.xlsx locally and export ratios without fitting models or contacting WRDS.",
+    )
+    main_analysis_pipeline(prepare_only=parser.parse_args().prepare_only)

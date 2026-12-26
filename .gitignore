@@ -1,0 +1,10 @@
+# Local Python and analysis artifacts
+.venv/
+venv/
+mon_env/
+__pycache__/
+*.py[cod]
+*.log
+~$*.xlsx
+outputs/
+.DS_Store
