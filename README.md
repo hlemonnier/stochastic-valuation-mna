@@ -1,12 +1,16 @@
-# Firm value and financial ratios
+# Financial Data Analysis Tool
 
 [![Checks](https://github.com/hlemonnier/stochastic-valuation-mna/actions/workflows/tests.yml/badge.svg?branch=test)](https://github.com/hlemonnier/stochastic-valuation-mna/actions/workflows/tests.yml)
 
-Which accounting ratios move with firm value? This exploratory Python project uses a panel of company accounts, keeps firms with observations in 2023 and compares regression estimates with a random forest.
+## Project Overview
+
+**Which accounting ratios move with firm value?** This exploratory Python project uses a panel of company accounts, keeps firms with observations in 2023 and compares regression estimates with a random forest.
 
 **Start with the workbook.** You can calculate the ratios and inspect the sample without a WRDS account or a model fit. For discounted cash-flow simulations, see the separate [stochastic valuation lab](https://github.com/hlemonnier/Thesis_stochastic-valuation-lab).
 
-## Prepare the data offline
+<a name="1-clone-the-repository"></a>
+
+## Installation
 
 Use Python 3.12. A sparse clone skips the historical Windows environment. Create your own environment on macOS or Linux.
 
@@ -21,7 +25,7 @@ python main.py --prepare-only
 
 Open `outputs/prepared.xlsx`. The bundled snapshot produces **25,918 company observations**, including earlier years for eligible firms. Each run replaces that output and leaves `financial_data.xlsx` intact.
 
-## Read the analysis
+## Features
 
 1. [Build ratios](Calculation_and_retrievale.py) from the financial statements. The firm-value proxy is book equity plus long-term debt. The filters require valid ratios, nonzero equity and membership in the 2023 sample.
 2. [Fit the models](main.py) with `python main.py`. Answer **y** at the French prompt to use the local workbook. Close the plot windows to continue. The random forest search fits 36 parameter combinations across five folds and can take time.
