@@ -9,6 +9,48 @@ import unittest
 
 import pandas as pd
 
+# Matplotlib loads this module as the display backend for the hover test.
+from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
+
+
+def show():
+    """Inspect each displayed chart and close it as a user would."""
+    from matplotlib import pyplot as plt
+
+    fig = plt.gcf()
+    fig.canvas.draw()
+    ax = fig.axes[0]
+    print("Chart:", ax.get_title())
+    box = ax.get_tightbbox(fig.canvas.get_renderer())
+    if not all(fig.bbox.contains(*corner) for corner in box.get_points()):
+        print("Clipped labels:", ax.get_title())
+    if ax.get_title() == "Predicted values vs. actual values":
+        check_company_labels(fig, ax)
+    plt.close(fig)
+
+
+def check_company_labels(fig, ax):
+    from matplotlib.backend_bases import MouseEvent
+    from matplotlib.text import Annotation
+
+    companies = pd.read_excel("outputs/prepared.xlsx")["conm"]
+    points = ax.collections[0].get_offsets()
+    pixels = ax.transData.transform(points)
+    for x, y in (pixels[pixels[:, 0].argmin()], pixels[pixels[:, 0].argmax()]):
+        move = MouseEvent("motion_notify_event", fig.canvas, x, y)
+        # A mouse moves in whole pixels. Several years can map to the same pixel.
+        distance_sq = ((pixels - [move.x, move.y]) ** 2).sum(axis=1)
+        i = distance_sq.argmin()
+        fig.canvas.callbacks.process(move.name, move)
+        fig.canvas.draw()
+        labels = [t for t in fig.findobj(Annotation) if t.get_visible()]
+        if [t.get_text() for t in labels] != [companies.iloc[i]]:
+            raise AssertionError(f"Wrong company for point {i}")
+        box = labels[0].get_window_extent(fig.canvas.get_renderer())
+        if not all(fig.bbox.contains(*corner) for corner in box.get_points()):
+            raise AssertionError(f"Company label clipped at point {i}")
+    print("Both company labels are visible")
+
 
 class LocalWorkbookTest(unittest.TestCase):
     def run_prepare(self, directory):
@@ -51,3 +93,23 @@ class LocalWorkbookTest(unittest.TestCase):
             self.assertIn("financial_data.xlsx", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
             self.assertFalse(Path(directory, "outputs", "prepared.xlsx").exists())
+
+    def test_charts_show_full_labels_and_hover_matches_filtered_companies(self):
+        source = Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as directory:
+            sample = pd.read_excel(source / "financial_data.xlsx", nrows=1200)
+            sample["conm"] = [f"Example Company {i}" for i in sample.index]
+            sample.to_excel(Path(directory, "financial_data.xlsx"), index=False)
+            result = subprocess.run(
+                [sys.executable, "-W", "error", str(source / "main.py")],
+                cwd=directory, input="y\n", text=True, capture_output=True, timeout=420,
+                env={**os.environ, "MPLBACKEND": "module://test_offline", "LOKY_MAX_CPU_COUNT": "1"},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Both company labels are visible", result.stdout)
+            titles = [line for line in result.stdout.splitlines() if line.startswith("Chart:")]
+            self.assertEqual(len(titles), 7)
+            with self.subTest("axis labels"):
+                self.assertNotIn("Clipped labels:", result.stdout, "A plot extends outside its canvas")
+            with self.subTest("prediction model"):
+                self.assertIn("random forest", titles[-1].lower())
