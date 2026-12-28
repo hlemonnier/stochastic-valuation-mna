@@ -288,10 +288,8 @@ def plot_predicted_vs_real(df_copy, y_real, y_pred):
 
     @cursor.connect("add")
     def on_add(sel):
-        # Make sure that 'conm' is the column with the company names
-        # Adjust 'conm' to your column name if necessary
-        sel.annotation.set(text=df_copy['conm'].iloc[sel.target.index],
-                           position=(20, -20))  # Adjust position as required
+        # Selection indices follow plot order, even after filtering the workbook.
+        sel.annotation.set_text(df_copy["conm"].iloc[sel.index])
         sel.annotation.get_bbox_patch().set(fc="white", alpha=0.6)
 
     plt.grid(True)
@@ -413,7 +411,7 @@ def compare_models_for_firm_value(df, features_columns, target_column='firm_valu
     importances = forest_model.feature_importances_
     indices = np.argsort(importances)[::-1]
 
-    plt.figure(figsize=(10, 6))
+    plt.figure(figsize=(10, 6), layout="constrained")
     plt.title("Importance of Features with Random Forest")
     plt.bar(range(X.shape[1]), importances[indices], color="r", align="center")
     plt.xticks(range(X.shape[1]), [features_columns[i] for i in indices], rotation=90)
@@ -429,7 +427,7 @@ def compare_models_for_firm_value(df, features_columns, target_column='firm_valu
     plt.scatter(y_test, y_pred_forest, alpha=0.3, color='blue')  # Plot des prédictions vs valeurs réelles
     plt.xlabel('Real Values')
     plt.ylabel('Predicted Values')
-    plt.title('Predicted values vs. actual values for the Aleator Forest')
+    plt.title('Random forest predictions vs. actual values')
     # Tracer la ligne y=x pour la référence
     plt.plot([y_test.min(), y_test.max()], [y_test.min(), y_test.max()], linestyle='--', lw=2, color='red')
     plt.show()
