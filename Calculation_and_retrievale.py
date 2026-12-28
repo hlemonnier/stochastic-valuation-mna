@@ -235,7 +235,8 @@ def stepwise_selection(X, y, initial_list=(), threshold_in=0.04, threshold_out=0
     while True:
         changed = False
         # forward step
-        excluded = list(set(X.columns) - set(included))
+        # idxmin takes the first minimum. Break ties in the input column order.
+        excluded = [column for column in X.columns if column not in included]
         new_pval = pd.Series(index=excluded)
         for new_column in excluded:
             model = sm.OLS(y, sm.add_constant(pd.DataFrame(X[included + [new_column]]))).fit()
