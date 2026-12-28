@@ -1,5 +1,6 @@
 """Run the valuation entry point with a small, local workbook."""
 
+import ast
 import os
 from pathlib import Path
 import subprocess
@@ -16,6 +17,10 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 def show():
     """Inspect each displayed chart and close it as a user would."""
     from matplotlib import pyplot as plt
+
+    if os.environ.get("STOP_AFTER_SELECTION") == "1":
+        # Selection is printed before the first chart. Skip the 180 later fits.
+        raise SystemExit(0)
 
     fig = plt.gcf()
     fig.canvas.draw()
@@ -93,6 +98,28 @@ class LocalWorkbookTest(unittest.TestCase):
             self.assertIn("financial_data.xlsx", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
             self.assertFalse(Path(directory, "outputs", "prepared.xlsx").exists())
+
+    def test_tied_ratios_are_selected_in_the_same_order_across_processes(self):
+        source = Path(__file__).resolve().parent
+        # On the full workbook several candidate p-values round to zero.
+        orders = []
+        with tempfile.TemporaryDirectory() as directory:
+            workbook = Path(directory, "financial_data.xlsx")
+            workbook.write_bytes((source / workbook.name).read_bytes())
+            for seed in ("0", "1"):
+                result = subprocess.run(
+                    [sys.executable, "-W", "error", str(source / "main.py")],
+                    cwd=directory, input="y\n", text=True, capture_output=True, timeout=180,
+                    env={**os.environ, "PYTHONHASHSEED": seed,
+                         "MPLBACKEND": "module://test_offline", "STOP_AFTER_SELECTION": "1"},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                marker = "Selected features after stepwise selection:\n"
+                self.assertIn(marker, result.stdout)
+                selected = ast.literal_eval(result.stdout.split(marker)[1].splitlines()[0].strip())
+                self.assertGreater(len(selected), 1)
+                orders.append(selected)
+        self.assertEqual(orders[0], orders[1])
 
     def test_charts_show_full_labels_and_hover_matches_filtered_companies(self):
         source = Path(__file__).resolve().parent
